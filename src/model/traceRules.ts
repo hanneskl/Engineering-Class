@@ -35,7 +35,7 @@ export function trackedAcross(n: number): TraceRule {
       : miss(
           'TRACE_TRACKER',
           `Sorg dafür, dass derselbe Cookie auf ${n} verschiedenen Seiten auftaucht.`,
-          'Nicht jede Seite hat einen Tracker eingebaut — probier mehrere aus und schau ins Tracker-Log.',
+          'Nicht jede Seite hat einen Tracker eingebaut — probier in A mehrere aus und schau in B ins Tracker-Log.',
         )
   }
 }
@@ -53,7 +53,7 @@ export function markedIdentifying(): TraceRule {
     if (!traces.markiert.length) {
       return miss(
         'TRACE_FELDER',
-        'Markier im Log die Angaben, die zu dir führen.',
+        'Markier in B im Log die Angaben, die zu dir führen.',
         'Klick die Felder an, die verraten, wer da war — nicht die, die sagen wann oder was.',
       )
     }
@@ -80,7 +80,7 @@ export function renewedCookie(): TraceRule {
       return miss(
         'TRACE_COOKIE',
         'Lösch den Cookie und surf danach weiter.',
-        'Schau dir vorher an, welche Nummer im Tracker-Log steht — und danach noch einmal.',
+        'Schau dir vorher in B an, welche Nummer im Tracker-Log steht — und danach noch einmal.',
       )
     }
     const cookies = new Set(traces.visits.map((v) => v.cookie))
@@ -101,7 +101,7 @@ export function sawAllViews(): TraceRule {
       return miss(
         'TRACE_VIEWS',
         'Besuch zuerst eine Seite, sonst steht in keinem Log etwas.',
-        'Die Knöpfe dafür stehen ganz oben.',
+        'Die Knöpfe dafür stehen in A.',
       )
     }
     const fehlt = ['server', 'tracker', 'provider'].filter(
@@ -111,7 +111,7 @@ export function sawAllViews(): TraceRule {
       ? miss(
           'TRACE_VIEWS',
           'Schau dir deine Besuche in allen drei Ansichten an.',
-          'Oben kannst du zwischen dem Log der Webseite, dem Tracker und deinem Provider umschalten — dieselben Klicks, drei sehr verschiedene Bilder.',
+          'In B kannst du zwischen dem Log der Webseite, dem Tracker und deinem Provider umschalten — dieselben Klicks, drei sehr verschiedene Bilder.',
         )
       : []
   }

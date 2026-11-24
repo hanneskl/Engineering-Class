@@ -85,7 +85,8 @@ export function TraceLog({
               disabled={i > 0 && !hat}
               onClick={() => setStep(i)}
             >
-              <span className="wizard-step-n">{i + 1}</span>
+              {/* Letters, not numbers: the task dots beside it are 1, 2, 3 already. */}
+              <span className="wizard-step-n">{String.fromCharCode(65 + i)}</span>
               {label}
             </button>
           </li>

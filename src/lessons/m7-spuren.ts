@@ -44,8 +44,9 @@ export const m7Spuren: TraceLesson = {
       fokus: 'seite',
       title: 'Was steht über dich im Log?',
       brief:
-        'Besuch ein paar Seiten und schau dir danach an, was der Betreiber der Seite über ' +
-        'deinen Besuch mitgeschrieben hat. Markier die Angaben, die zu dir führen.',
+        'In A besuchst du ein paar Seiten. In B schaust du dir an, was der Betreiber der ' +
+        'Seite über deinen Besuch mitgeschrieben hat, und markierst die Angaben, die zu dir ' +
+        'führen. In C beantwortest du die Frage.',
       markieren: true,
       fragen: ['ip-name'],
       ziele: [
@@ -59,14 +60,14 @@ export const m7Spuren: TraceLesson = {
           rules: [
             answeredTrace(
               'ip-name',
-              'Beantworte die Frage unter dem Log.',
+              'Beantworte in C die Frage.',
               'Die Seite sieht nur eine Zahl. Jemand anders weiß, wem diese Zahl gehörte.',
             ),
           ],
         },
       ],
       hints: {
-        stups: 'Klick oben auf drei verschiedene Seiten und dann unten auf die Felder im Log.',
+        stups: 'Klick in A auf drei verschiedene Seiten und dann in B auf die Felder im Log.',
         hinweis:
           'Uhrzeit, Seite und Browser sagen etwas über den Besuch. Zwei Angaben sagen etwas ' +
           'über die Person davor — such die beiden.',
@@ -81,8 +82,9 @@ export const m7Spuren: TraceLesson = {
       fokus: 'tracker',
       title: 'Der Keks, der dich wiedererkennt',
       brief:
-        'Schau ins Tracker-Log. Dieselbe Nummer taucht auf mehreren Seiten auf — obwohl die ' +
-        'Seiten nichts miteinander zu tun haben. Lösch den Cookie und surf danach weiter.',
+        'In A besuchst du Seiten. In B schaust du ins Tracker-Log: Dieselbe Nummer taucht auf ' +
+        'mehreren Seiten auf — obwohl die Seiten nichts miteinander zu tun haben. Lösch dann ' +
+        'in A den Cookie und surf weiter. In C beantwortest du die Fragen.',
       fragen: ['cookie-ort', 'weiss-quer'],
       ziele: [
         {
@@ -98,19 +100,19 @@ export const m7Spuren: TraceLesson = {
           rules: [
             answeredTrace(
               'cookie-ort',
-              'Beantworte die Frage, wo ein Cookie gespeichert wird.',
+              'Beantworte in C die Frage, wo ein Cookie gespeichert wird.',
               'Überleg, warum du ihn überhaupt löschen kannst.',
             ),
             answeredTrace(
               'weiss-quer',
-              'Beantworte die Frage, wer dich auf mehreren Seiten wiedererkennt.',
-              'Schau ins Tracker-Log: Welche Angabe ist auf allen drei Seiten dieselbe?',
+              'Beantworte in C die Frage, wer dich auf mehreren Seiten wiedererkennt.',
+              'Schau in B ins Tracker-Log: Welche Angabe ist auf allen drei Seiten dieselbe?',
             ),
           ],
         },
       ],
       hints: {
-        stups: 'Der Knopf zum Löschen sitzt oben rechts neben der Cookie-Nummer.',
+        stups: 'Der Knopf zum Löschen sitzt in A oben rechts neben der Cookie-Nummer.',
         hinweis:
           'Ein Cookie ist ein Wert, den eine Seite in deinem Browser ablegt und beim nächsten ' +
           'Besuch wieder abholt. Deshalb kannst du ihn wegwerfen — deine IP-Adresse nicht.',
@@ -126,7 +128,8 @@ export const m7Spuren: TraceLesson = {
       fokus: 'vergleich',
       title: 'Wer weiß was?',
       brief:
-        'Drei Beteiligte sehen drei ganz verschiedene Dinge. Sortier, wer was mitbekommt — ' +
+        'In A besuchst du Seiten. In B siehst du dieselben Besuche aus drei Blickwinkeln: Drei ' +
+        'Beteiligte sehen drei ganz verschiedene Dinge. In C sortierst du, wer was mitbekommt — ' +
         'und was selbst bei https noch sichtbar bleibt.',
       fragen: ['weiss-inhalt', 'anonym', 'schutz'],
       ziele: [
@@ -139,7 +142,7 @@ export const m7Spuren: TraceLesson = {
           rules: [
             answeredTrace(
               'weiss-inhalt',
-              'Beantworte die Frage zum Passwort auf einer https-Seite.',
+              'Beantworte in C die Frage zum Passwort auf einer https-Seite.',
               'In M6 hast du gesehen, welche Zeile im Paket lesbar bleiben muss.',
             ),
           ],
@@ -149,7 +152,7 @@ export const m7Spuren: TraceLesson = {
           rules: [
             answeredTrace(
               'anonym',
-              'Beantworte die Frage nach der Anonymität.',
+              'Beantworte in C die Frage nach der Anonymität.',
               'Keiner der Beteiligten kennt dich allein. Überleg, was passiert, wenn zwei ihr Wissen zusammenlegen.',
             ),
           ],
@@ -159,14 +162,14 @@ export const m7Spuren: TraceLesson = {
           rules: [
             answeredTrace(
               'schutz',
-              'Beantworte zum Schluss, was gegen zu viele Spuren hilft.',
+              'Beantworte zum Schluss in C, was gegen zu viele Spuren hilft.',
               'Eine Spur kannst du selbst wegwerfen, eine andere nicht.',
             ),
           ],
         },
       ],
       hints: {
-        stups: 'Blätter im Log zwischen den drei Ansichten hin und her — die Antworten stehen dort.',
+        stups: 'Blätter in B zwischen den drei Ansichten hin und her — die Antworten für C stehen dort.',
         hinweis:
           'Der Seitenbetreiber sieht nur seine eigene Seite. Der Tracker sieht viele Seiten, ' +
           'aber keinen Namen. Der Provider sieht keinen Inhalt, dafür deinen Namen.',
