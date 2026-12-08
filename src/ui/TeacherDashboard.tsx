@@ -260,32 +260,6 @@ export function TeacherDashboard({ onSignOut }: { onSignOut: () => void }) {
             {rosterError && <p className="gate-error">{rosterError}</p>}
           </section>
 
-          {testsByQuestion.map(({ test, questions }) => (
-            <section key={test.id} className="teacher-matrix teacher-test">
-              <h2>{test.title} — pro Frage</h2>
-              <table>
-                <thead>
-                  <tr>
-                    <th>Nr.</th>
-                    <th>Frage</th>
-                    <th>Richtig</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {questions.map((q) => (
-                    <tr key={q.nr}>
-                      <td>{q.nr}</td>
-                      <td className="teacher-test-text">{q.text}</td>
-                      <td className={q.correct === q.answered ? 'done' : undefined}>
-                        {q.correct} von {q.answered} · {Math.round((q.correct / q.answered) * 100)} %
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </section>
-          ))}
-
           <section className="teacher-matrix">
             <h2>Fortschritt Lektionen</h2>
             {roster.length === 0 ? (
@@ -314,6 +288,32 @@ export function TeacherDashboard({ onSignOut }: { onSignOut: () => void }) {
               <TestProgress students={roster} rows={rows.values()} />
             )}
           </section>
+
+          {testsByQuestion.map(({ test, questions }) => (
+            <section key={test.id} className="teacher-matrix teacher-test">
+              <h2>{test.title} — pro Frage</h2>
+              <table>
+                <thead>
+                  <tr>
+                    <th>Nr.</th>
+                    <th>Frage</th>
+                    <th>Richtig</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {questions.map((q) => (
+                    <tr key={q.nr}>
+                      <td>{q.nr}</td>
+                      <td className="teacher-test-text">{q.text}</td>
+                      <td className={q.correct === q.answered ? 'done' : undefined}>
+                        {q.correct} von {q.answered} · {Math.round((q.correct / q.answered) * 100)} %
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </section>
+          ))}
         </div>
       )}
     </div>
