@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from 'react'
-import { LESSONS, taskIdsFor } from '../lessons'
+import { LESSONS } from '../lessons'
 import type { TestLesson } from '../model/types'
 import { backend, CLASS_ID } from '../backend/client'
 import { signOutTeacher } from '../backend/teacherAuth'
 import { subscribePresence, type ActiveTask } from '../progress/presence'
 import { ThemeToggle } from './ThemeToggle'
+import { LessonProgress, TestProgress } from './ProgressTables'
 
 type Student = { id: string; display_name: string | null; login_code: string | null }
 
@@ -18,28 +19,8 @@ type TaskProgressRow = {
   updated_at: string
 }
 
-/**
- * How many tasks each module has, independent of which student's seed
- * generated them — the two quiz modules always draw a fixed *count* of
- * numbers, just different ones per seed (see sync.ts's own note on this).
- * An arbitrary fixed seed is therefore fine here; nobody's real seed is
- * known server-side, and none is needed.
- */
 /** Every test module, in the same order as on the students' home screen. */
 const TESTS = LESSONS.filter((l): l is TestLesson => l.kind === 'test')
-
-const TOTAL_BY_MODULE = new Map(LESSONS.map((l) => [l.module, taskIdsFor(l, 1).length]))
-
-/**
- * `LESSONS`' own order is pedagogical build order (see its doc comment —
- * M10 sits last despite being worth the most points), which is exactly
- * right for the student-facing Home screen but reads as random module
- * numbers here. The matrix's columns are a lookup table, not a curriculum,
- * so they sort by the M-number itself instead.
- */
-const LESSONS_BY_MODULE_NUMBER = [...LESSONS].sort(
-  (a, b) => Number(a.module.slice(1)) - Number(b.module.slice(1)),
-)
 
 /**
  * The dashboard `ARCHITECTURE.md` §1 originally ruled out entirely, now
@@ -157,14 +138,6 @@ export function TeacherDashboard({ onSignOut }: { onSignOut: () => void }) {
         .sort((a, b) => a.correct / a.answered - b.correct / b.answered || a.nr - b.nr),
     })).filter((t) => t.questions.length > 0)
   }, [rows])
-
-  function summaryFor(studentId: string, moduleId: string): { solved: number; total: number } {
-    let solved = 0
-    for (const row of rows.values()) {
-      if (row.student_id === studentId && row.lesson_id === moduleId && row.solved) solved++
-    }
-    return { solved, total: TOTAL_BY_MODULE.get(moduleId) ?? 0 }
-  }
 
   async function handleSignOut(): Promise<void> {
     await signOutTeacher()
@@ -297,51 +270,31 @@ export function TeacherDashboard({ onSignOut }: { onSignOut: () => void }) {
           ))}
 
           <section className="teacher-matrix">
-            <h2>Fortschritt</h2>
+            <h2>Fortschritt Lektionen</h2>
             {roster.length === 0 ? (
               <p className="muted">Noch kein Schüler angemeldet.</p>
             ) : (
-              <table>
-                <thead>
-                  <tr>
-                    <th>Name</th>
-                    <th>Code</th>
-                    {LESSONS_BY_MODULE_NUMBER.map((l) => (
-                      <th key={l.module}>{l.module}</th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {roster.map((s) => (
-                    <tr key={s.id}>
-                      <td>{s.display_name ?? '(ohne Namen)'}</td>
-                      <td className="teacher-code">
-                        <code>{justIssued?.studentId === s.id ? justIssued.code : s.login_code}</code>
-                        <button
-                          className="link"
-                          disabled={rosterBusy}
-                          onClick={() => void resetCode(s.id)}
-                        >
-                          Neu vergeben
-                        </button>
-                      </td>
-                      {LESSONS_BY_MODULE_NUMBER.map((l) => {
-                        const { solved, total } = summaryFor(s.id, l.module)
-                        const done = total > 0 && solved === total
-                        return (
-                          <td
-                            key={l.module}
-                            className={done ? 'done' : undefined}
-                            title={done ? `${solved}/${total} — alle Aufgaben gelöst` : undefined}
-                          >
-                            {done ? <span aria-label={`${solved} von ${total}, fertig`}>✓</span> : `${solved}/${total}`}
-                          </td>
-                        )
-                      })}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+              <LessonProgress
+                students={roster}
+                rows={rows.values()}
+                codeCell={(s) => (
+                  <span className="teacher-code">
+                    <code>{justIssued?.studentId === s.id ? justIssued.code : roster.find((r) => r.id === s.id)?.login_code}</code>
+                    <button className="link" disabled={rosterBusy} onClick={() => void resetCode(s.id)}>
+                      Neu vergeben
+                    </button>
+                  </span>
+                )}
+              />
+            )}
+          </section>
+
+          <section className="teacher-matrix">
+            <h2>Fortschritt Tests</h2>
+            {roster.length === 0 ? (
+              <p className="muted">Noch kein Schüler angemeldet.</p>
+            ) : (
+              <TestProgress students={roster} rows={rows.values()} />
             )}
           </section>
         </div>
