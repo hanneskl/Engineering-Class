@@ -3,14 +3,14 @@ import { LESSONS, taskIdsFor } from '../lessons'
 import type { Lesson } from '../model/types'
 
 /**
- * The dashboard's two progress tables: the lessons, as solved out of total,
- * and the tests, as how many of a test's questions were answered and how many
- * of those right.
+ * The dashboard's two progress tables, one for the lessons and one for the
+ * tests, read the same way: the header says how many tasks or questions a
+ * module has, each cell how many of them a student has worked on and how many
+ * are right, and a tick once all of them are.
  *
  * They used to be one table with a column for every module — twenty-one
  * columns in a 960-pixel page, so it ran off to the right and its scrollbar
- * sat at the very bottom of the dashboard. A lesson and a test also ask
- * different things: for a lesson, how far; for a test, how well.
+ * sat at the very bottom of the dashboard.
  */
 
 export type ProgressStudent = { id: string; display_name: string | null }
@@ -32,15 +32,105 @@ const LESSON_COLUMNS = LESSONS.filter((l) => !isTestModule(l)).sort(byNumber)
 /** T1, T2, … — the order the class took them in. */
 const TEST_COLUMNS = LESSONS.filter(isTestModule).sort(byNumber)
 
-function tally(rows: Iterable<ProgressRow>, studentId: string, module: string) {
-  let answered = 0
+/** How many of a module's tasks a student has a row for, and how many of those are solved. */
+function tally(rows: readonly ProgressRow[], studentId: string, module: string) {
+  let worked = 0
   let correct = 0
   for (const row of rows) {
     if (row.student_id !== studentId || row.lesson_id !== module) continue
-    answered++
+    worked++
     if (row.solved) correct++
   }
-  return { answered, correct }
+  return { worked, correct }
+}
+
+/**
+ * A test is finished when every question is answered — the server never
+ * learns that it was handed in, and a wrong answer still finishes it. Any
+ * other module, Mini-Quali Teil B included, when every task is solved.
+ */
+function isFinished(lesson: Lesson, counts: { worked: number; correct: number }, total: number) {
+  return lesson.kind === 'test' ? counts.worked >= total : counts.correct >= total
+}
+
+function ProgressTable({
+  columns,
+  heading,
+  unit,
+  worked,
+  students,
+  rows,
+  codeCell,
+}: {
+  columns: Lesson[]
+  /** The column title above the count. */
+  heading: (lesson: Lesson) => string
+  /** „Aufgaben" or „Fragen", singular when there is one. */
+  unit: (lesson: Lesson, total: number) => string
+  /** „bearbeitet" for a lesson, „beantwortet" for a test. */
+  worked: string
+  students: ProgressStudent[]
+  rows: Iterable<ProgressRow>
+  codeCell?: (student: ProgressStudent) => ReactNode
+}) {
+  const all = [...rows]
+  return (
+    <div className="matrix-scroll">
+      <table className="progress-table">
+        <thead>
+          <tr>
+            <th>Name</th>
+            {codeCell && <th>Code</th>}
+            {columns.map((l) => {
+              const total = TOTAL_BY_MODULE.get(l.module) ?? 0
+              return (
+                <th key={l.module} title={l.title}>
+                  {heading(l)}
+                  <span className="pt-total">
+                    {total} {unit(l, total)}
+                  </span>
+                </th>
+              )
+            })}
+          </tr>
+        </thead>
+        <tbody>
+          {students.map((s) => (
+            <tr key={s.id}>
+              <td>{s.display_name ?? '(ohne Namen)'}</td>
+              {codeCell && <td>{codeCell(s)}</td>}
+              {columns.map((l) => {
+                const total = TOTAL_BY_MODULE.get(l.module) ?? 0
+                const counts = tally(all, s.id, l.module)
+                const finished = total > 0 && isFinished(l, counts, total)
+                return (
+                  <td key={l.module} className={finished ? 'done' : undefined}>
+                    {counts.worked === 0 ? (
+                      <span className="muted">–</span>
+                    ) : (
+                      <>
+                        <span className="pt-correct">
+                          {finished && (
+                            <span className="pt-check" aria-label="abgeschlossen">
+                              ✓
+                            </span>
+                          )}
+                          {counts.correct} richtig
+                        </span>
+                        <span className="pt-worked">
+                          {counts.worked} {worked}
+                        </span>
+                      </>
+                    )}
+                  </td>
+                )
+              })}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )
 }
 
 export function LessonProgress({
@@ -53,45 +143,16 @@ export function LessonProgress({
   /** The login code and its reset, which belong to the roster rather than to progress. */
   codeCell: (student: ProgressStudent) => ReactNode
 }) {
-  const all = [...rows]
   return (
-    <div className="matrix-scroll">
-      <table>
-        <thead>
-          <tr>
-            <th>Name</th>
-            <th>Code</th>
-            {LESSON_COLUMNS.map((l) => (
-              <th key={l.module} title={l.title}>
-                {l.module}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {students.map((s) => (
-            <tr key={s.id}>
-              <td>{s.display_name ?? '(ohne Namen)'}</td>
-              <td>{codeCell(s)}</td>
-              {LESSON_COLUMNS.map((l) => {
-                const total = TOTAL_BY_MODULE.get(l.module) ?? 0
-                const solved = tally(all, s.id, l.module).correct
-                const done = total > 0 && solved === total
-                return (
-                  <td
-                    key={l.module}
-                    className={done ? 'done' : undefined}
-                    title={done ? `${solved}/${total} — alle Aufgaben gelöst` : undefined}
-                  >
-                    {done ? <span aria-label={`${solved} von ${total}, fertig`}>✓</span> : `${solved}/${total}`}
-                  </td>
-                )
-              })}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+    <ProgressTable
+      columns={LESSON_COLUMNS}
+      heading={(l) => l.module}
+      unit={(_, total) => (total === 1 ? 'Aufgabe' : 'Aufgaben')}
+      worked="bearbeitet"
+      students={students}
+      rows={rows}
+      codeCell={codeCell}
+    />
   )
 }
 
@@ -102,49 +163,16 @@ export function TestProgress({
   students: ProgressStudent[]
   rows: Iterable<ProgressRow>
 }) {
-  const all = [...rows]
   return (
-    <div className="matrix-scroll">
-      <table className="test-progress">
-        <thead>
-          <tr>
-            <th>Name</th>
-            {TEST_COLUMNS.map((l) => {
-              const total = TOTAL_BY_MODULE.get(l.module) ?? 0
-              return (
-                <th key={l.module}>
-                  {l.title}
-                  <span className="tp-total">
-                    {total} {l.kind === 'test' ? 'Fragen' : total === 1 ? 'Aufgabe' : 'Aufgaben'}
-                  </span>
-                </th>
-              )
-            })}
-          </tr>
-        </thead>
-        <tbody>
-          {students.map((s) => (
-            <tr key={s.id}>
-              <td>{s.display_name ?? '(ohne Namen)'}</td>
-              {TEST_COLUMNS.map((l) => {
-                const { answered, correct } = tally(all, s.id, l.module)
-                return (
-                  <td key={l.module}>
-                    {answered === 0 ? (
-                      <span className="muted">–</span>
-                    ) : (
-                      <>
-                        <span className="tp-correct">{correct} richtig</span>
-                        <span className="tp-answered">{answered} beantwortet</span>
-                      </>
-                    )}
-                  </td>
-                )
-              })}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+    <ProgressTable
+      columns={TEST_COLUMNS}
+      heading={(l) => l.title}
+      unit={(l, total) =>
+        l.kind === 'test' ? (total === 1 ? 'Frage' : 'Fragen') : total === 1 ? 'Aufgabe' : 'Aufgaben'
+      }
+      worked="beantwortet"
+      students={students}
+      rows={rows}
+    />
   )
 }

@@ -1179,10 +1179,13 @@ button.choice.sel { background: var(--accent-wash); }
 .teacher-matrix td.done { color: var(--good); font-weight: 700; font-size: 1.05rem; }
 /* A wide table scrolls on its own instead of running off the page. */
 .matrix-scroll { overflow-x: auto; }
-.test-progress th { vertical-align: bottom; min-width: 6.5rem; }
-.tp-total { display: block; font-weight: 500; }
-.tp-correct { display: block; font-weight: 700; }
-.tp-answered { display: block; color: var(--muted); font-size: .8rem; }
+.progress-table th { vertical-align: bottom; min-width: 5.5rem; }
+.pt-total { display: block; font-weight: 500; }
+.pt-correct { display: block; font-weight: 700; white-space: nowrap; }
+.pt-worked { display: block; color: var(--muted); font-size: .8rem; white-space: nowrap; }
+.pt-check { color: var(--good); margin-right: .3rem; }
+/* A finished cell is tinted, so a finished module reads at a glance down the column. */
+.progress-table td.done { background: var(--good-bg); color: inherit; font-size: inherit; font-weight: inherit; }
 
 .teacher-add { display: flex; gap: .6rem; align-items: center; }
 .teacher-add input { width: 14rem; margin: 0; }
