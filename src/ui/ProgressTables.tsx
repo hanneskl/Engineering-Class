@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { LESSONS, taskIdsFor } from '../lessons'
 import type { Lesson } from '../model/types'
+import { emptyProgress, hasProgress, type Progress } from '../progress/store'
 
 /**
  * The dashboard's two progress tables, one for the lessons and one for the
@@ -13,7 +14,11 @@ import type { Lesson } from '../model/types'
  * sat at the very bottom of the dashboard.
  */
 
-export type ProgressStudent = { id: string; display_name: string | null }
+export type ProgressStudent = {
+  id: string
+  display_name: string | null
+  progress_snapshot?: Progress | null
+}
 export type ProgressRow = { student_id: string; lesson_id: string; solved: boolean }
 
 /**
@@ -32,16 +37,30 @@ const LESSON_COLUMNS = LESSONS.filter((l) => !isTestModule(l)).sort(byNumber)
 /** T1, T2, … — the order the class took them in. */
 const TEST_COLUMNS = LESSONS.filter(isTestModule).sort(byNumber)
 
-/** How many of a module's tasks a student has a row for, and how many of those are solved. */
-function tally(rows: readonly ProgressRow[], studentId: string, module: string) {
-  let worked = 0
+/**
+ * How many of a module's tasks a student has worked on, and how many are solved.
+ *
+ * Solved comes from the server's rows. Worked on mostly can't: a lesson only
+ * writes a row on a solve or a hint, so a half-drawn network or a sheet with a
+ * wrong formula never shows there, and counting rows read „bearbeitet" as a
+ * second „richtig". The student's progress snapshot has it all — the same
+ * test the home screen uses to offer a reset. A test writes a row for every
+ * answer, so its rows already are the truth.
+ */
+export function tally(rows: readonly ProgressRow[], student: ProgressStudent, lesson: Lesson) {
+  let fromRows = 0
   let correct = 0
   for (const row of rows) {
-    if (row.student_id !== studentId || row.lesson_id !== module) continue
-    worked++
+    if (row.student_id !== student.id || row.lesson_id !== lesson.module) continue
+    fromRows++
     if (row.solved) correct++
   }
-  return { worked, correct }
+  const snapshot = student.progress_snapshot
+  if (lesson.kind === 'test' || !snapshot) return { worked: fromRows, correct }
+  // Older snapshots may lack newer fields; hasProgress reads them all.
+  const progress: Progress = { ...emptyProgress(''), ...snapshot }
+  const fromSnapshot = taskIdsFor(lesson, progress.seed).filter((id) => hasProgress(progress, [id])).length
+  return { worked: Math.max(fromRows, fromSnapshot), correct }
 }
 
 /**
@@ -101,7 +120,7 @@ function ProgressTable({
               {codeCell && <td>{codeCell(s)}</td>}
               {columns.map((l) => {
                 const total = TOTAL_BY_MODULE.get(l.module) ?? 0
-                const counts = tally(all, s.id, l.module)
+                const counts = tally(all, s, l)
                 const finished = total > 0 && isFinished(l, counts, total)
                 return (
                   <td key={l.module} className={finished ? 'done' : undefined}>

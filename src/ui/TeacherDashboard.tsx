@@ -6,8 +6,15 @@ import { signOutTeacher } from '../backend/teacherAuth'
 import { subscribePresence, type ActiveTask } from '../progress/presence'
 import { ThemeToggle } from './ThemeToggle'
 import { LessonProgress, TestProgress } from './ProgressTables'
+import type { Progress } from '../progress/store'
 
-type Student = { id: string; display_name: string | null; login_code: string | null }
+type Student = {
+  id: string
+  display_name: string | null
+  login_code: string | null
+  /** The student's whole saved progress — where „bearbeitet" for a lesson is read from. */
+  progress_snapshot?: Progress | null
+}
 
 type TaskProgressRow = {
   student_id: string
@@ -56,7 +63,7 @@ export function TeacherDashboard({ onSignOut }: { onSignOut: () => void }) {
     let cancelled = false
     async function load() {
       const [{ data: studentRows }, { data: progressRows }] = await Promise.all([
-        client.from('engineering_class_students').select('id, display_name, login_code').eq('class_id', CLASS_ID),
+        client.from('engineering_class_students').select('id, display_name, login_code, progress_snapshot').eq('class_id', CLASS_ID),
         client.from('engineering_class_task_progress').select('*'),
       ])
       if (cancelled) return
@@ -90,6 +97,16 @@ export function TeacherDashboard({ onSignOut }: { onSignOut: () => void }) {
             }
             return next
           })
+        },
+      )
+      // A student's snapshot is pushed a moment after every change, so the
+      // „bearbeitet" counts follow along without a reload.
+      .on<Student>(
+        'postgres_changes',
+        { event: 'UPDATE', schema: 'public', table: 'engineering_class_students' },
+        (payload) => {
+          const row = payload.new
+          setStudents((prev) => prev.map((s) => (s.id === row.id ? { ...s, ...row } : s)))
         },
       )
       .subscribe()
