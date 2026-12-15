@@ -29,8 +29,8 @@ export const m9Flussdiagramm: FlowLesson = {
     body: [
       'Ein Flussdiagramm zeigt einen Ablauf Schritt für Schritt. Bevor man ein Programm ' +
         'schreibt, zeichnet man auf, was in welcher Reihenfolge passieren soll.',
-      'Dafür gibt es vier Symbole: der abgerundete Start ganz oben, eckige Aktionen für ' +
-        'jeden Schritt, eine Raute für jede Entscheidung, und ein abgerundetes Ende.',
+      'Dafür gibt es vier Symbole: ein grüner Kreis für den Start ganz oben, eckige Aktionen ' +
+        'für jeden Schritt, eine Raute für jede Entscheidung und ein roter Kreis für das Ende.',
       'Die Kunst ist, wirklich jeden Schritt aufzuschreiben. Was dein Gehirn automatisch ' +
         'mitmacht, muss im Diagramm ausdrücklich dastehen — sonst kann eine Maschine ' +
         'es nicht nachmachen.',

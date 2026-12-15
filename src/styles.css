@@ -721,16 +721,23 @@ button.choice.sel { background: var(--accent-wash); }
 .fnode:focus { outline: none; }
 .fnode:focus-visible .fnode-shape { stroke: var(--accent); stroke-width: 3; }
 .fnode-shape { fill: var(--surface); stroke: var(--line); stroke-width: 2; }
-.fnode-start .fnode-shape, .fnode-end .fnode-shape { fill: var(--good-bg); stroke: var(--good); }
+/* Start green, end red, solid — the same in both themes, dark enough for white text. */
+.fnode-start .fnode-shape { fill: #1d7a33; stroke: #1d7a33; }
+.fnode-end .fnode-shape { fill: #d70015; stroke: #d70015; }
+.fnode-start .fnode-text, .fnode-end .fnode-text { fill: #fff; }
 .fnode-decision .fnode-shape { fill: var(--hint-bg); stroke: var(--hint-line); }
 .fnode.sel .fnode-shape { stroke: var(--accent); stroke-width: 3; }
 .fnode.linking .fnode-shape { stroke: var(--accent); stroke-width: 3; stroke-dasharray: 5 4; }
 .fnode.faulty .fnode-shape { stroke: var(--bad); stroke-width: 3; }
+/* A red outline would vanish on the red end. */
+.fnode-start.faulty .fnode-shape, .fnode-end.faulty .fnode-shape { stroke: var(--ink); stroke-width: 4; }
 .fnode-text { fill: var(--ink); font-size: 13px; font-weight: 600; pointer-events: none; }
 
 /* Palette swatches echo the shapes on the canvas. */
 .sym { width: 18px; height: 13px; flex: none; border: 2px solid var(--line); background: var(--surface); }
-.sym-start, .sym-end { border-radius: 999px; border-color: var(--good); background: var(--good-bg); }
+.sym-start, .sym-end { width: 16px; height: 16px; border-radius: 50%; }
+.sym-start { border-color: #1d7a33; background: #1d7a33; }
+.sym-end { border-color: #d70015; background: #d70015; }
 .sym-process { border-radius: 3px; }
 .sym-decision {
   border-color: var(--hint-line); background: var(--hint-bg);

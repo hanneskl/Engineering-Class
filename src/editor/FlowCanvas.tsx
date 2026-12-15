@@ -7,6 +7,8 @@ const H = 58
 /** Decisions are wide and flat: their text is a question, not one verb. */
 const DW = 176
 const DH = 96
+/** Start and end are true circles; their text is always just "Start" or "Ende". */
+const R = 32
 const LINE = 14
 const VIEW_W = 900
 const VIEW_H = 620
@@ -46,6 +48,10 @@ function anchor(n: FlowNode, towardX: number, towardY: number) {
     return Math.abs(dx) * DH > Math.abs(dy) * DW
       ? { x: n.x + Math.sign(dx) * (DW / 2), y: n.y }
       : { x: n.x, y: n.y + Math.sign(dy) * (DH / 2) }
+  }
+  if (n.kind === 'start' || n.kind === 'end') {
+    const length = Math.hypot(dx, dy) || 1
+    return { x: n.x + (dx / length) * R, y: n.y + (dy / length) * R }
   }
   const halfW = W / 2
   const halfH = H / 2
@@ -236,15 +242,10 @@ export function FlowCanvas({
                 className="fnode-shape"
                 points={`0,${-DH / 2} ${DW / 2},0 0,${DH / 2} ${-DW / 2},0`}
               />
+            ) : n.kind === 'process' ? (
+              <rect className="fnode-shape" x={-W / 2} y={-H / 2} width={W} height={H} rx={8} />
             ) : (
-              <rect
-                className="fnode-shape"
-                x={-W / 2}
-                y={-H / 2}
-                width={W}
-                height={H}
-                rx={n.kind === 'start' || n.kind === 'end' ? H / 2 : 8}
-              />
+              <circle className="fnode-shape" r={R} />
             )}
             <text className="fnode-text" textAnchor="middle">
               {(() => {
