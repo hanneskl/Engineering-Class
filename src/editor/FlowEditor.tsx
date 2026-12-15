@@ -43,6 +43,9 @@ export function FlowEditor({
     setSelectedEdgeId(null)
   }
 
+  const setText = (id: string, text: string) =>
+    onChange({ ...flow, nodes: flow.nodes.map((n) => (n.id === id ? { ...n, text } : n)) })
+
   const { selection, select, removeSymbols, paletteRef, trashHover, controls } = useBoardControls({
     exists: (id) => nodeById(flow, id) !== undefined,
     onRemove: (ids) => onChange(ids.reduce(removeNode, flow)),
@@ -160,7 +163,7 @@ export function FlowEditor({
         </button>
         <span className="toolbar-hint">
           {tool === 'select'
-            ? 'Symbole anklicken, verschieben und beschriften, mit Shift mehrere. Für einen Pfeil vom grünen Punkt zum nächsten Symbol ziehen.'
+            ? 'Symbole anklicken und verschieben, mit Shift mehrere. Doppelklick zum Beschriften. Für einen Pfeil vom grünen Punkt zum nächsten Symbol ziehen.'
             : connectFromId
               ? `Klick jetzt das Ziel an — von ${nodeById(flow, connectFromId)?.text} aus.`
               : 'Klick zwei Symbole nacheinander an, um einen Pfeil zu ziehen.'}
@@ -212,6 +215,7 @@ export function FlowEditor({
               nodes: flow.nodes.map((n) => (positions[n.id] ? { ...n, ...positions[n.id] } : n)),
             })
           }
+          onText={setText}
           onNodeClick={handleNodeClick}
           onBackgroundClick={() => {
             setConnectFromId(null)
@@ -277,14 +281,7 @@ export function FlowEditor({
                     id="fnode-text"
                     rows={2}
                     value={selected.text}
-                    onChange={(e) =>
-                      onChange({
-                        ...flow,
-                        nodes: flow.nodes.map((n) =>
-                          n.id === selected.id ? { ...n, text: e.target.value } : n,
-                        ),
-                      })
-                    }
+                    onChange={(e) => setText(selected.id, e.target.value)}
                   />
                 </>
               ) : (
@@ -335,7 +332,8 @@ export function FlowEditor({
           ) : (
             <div className="inspector empty">
               <p>
-                Klick ein Symbol an, um es zu beschriften oder zu löschen. Einen Pfeil kannst du
+                Klick ein Symbol an, um es zu beschriften oder zu löschen — oder doppelt, um direkt
+                hineinzuschreiben. Einen Pfeil kannst du
                 auch direkt anklicken.
               </p>
             </div>

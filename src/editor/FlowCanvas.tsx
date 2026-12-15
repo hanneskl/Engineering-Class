@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { FLOW_KINDS, type Flow, type FlowNode, nodeById } from '../model/flow'
 import {
   BoardFrame,
@@ -89,6 +90,48 @@ function besideMiddle(p1: { x: number; y: number }, p2: { x: number; y: number }
 }
 
 /**
+ * A symbol's text, edited in place. It writes through on every key, like the
+ * field in the inspector, so both always show the same; Esc puts the old text
+ * back. Nothing may reach the symbol underneath, which would start a drag.
+ */
+function InlineText({
+  node,
+  onText,
+  onDone,
+}: {
+  node: FlowNode
+  onText: (text: string) => void
+  onDone: () => void
+}) {
+  const [before] = useState(node.text)
+  const width = node.kind === 'decision' ? 120 : W - 12
+  const height = 42
+  return (
+    <foreignObject x={-width / 2} y={-height / 2} width={width} height={height}>
+      <textarea
+        className="fnode-input"
+        aria-label="Beschriftung"
+        autoFocus
+        value={node.text}
+        onFocus={(e) => e.currentTarget.select()}
+        onChange={(e) => onText(e.target.value)}
+        onBlur={onDone}
+        onPointerDown={(e) => e.stopPropagation()}
+        onClick={(e) => e.stopPropagation()}
+        onDoubleClick={(e) => e.stopPropagation()}
+        onKeyDown={(e) => {
+          e.stopPropagation()
+          if (e.key !== 'Enter' && e.key !== 'Escape') return
+          e.preventDefault()
+          if (e.key === 'Escape') onText(before)
+          onDone()
+        }}
+      />
+    </foreignObject>
+  )
+}
+
+/**
  * The flowchart. Draws the four symbols and their arrows; selecting, moving,
  * deleting, scrolling and zooming are the shared board's (`board.tsx`), so it
  * handles exactly like the network plan in M2.
@@ -103,6 +146,7 @@ export function FlowCanvas({
   onSelectEdge,
   onRemoveEdge,
   onMove,
+  onText,
   onNodeClick,
   onBackgroundClick,
   onConnect,
@@ -116,6 +160,7 @@ export function FlowCanvas({
   onSelectEdge: (id: string) => void
   onRemoveEdge: (id: string) => void
   onMove: (positions: Positions) => void
+  onText: (id: string, text: string) => void
   onNodeClick: (id: string) => void
   onBackgroundClick: () => void
   onConnect: (fromId: string, toId: string) => void
@@ -131,6 +176,7 @@ export function FlowCanvas({
     controls,
   })
   const hover = useLineHover(board.busy)
+  const [editingId, setEditingId] = useState<string | null>(null)
   const hoveredEdge = flow.edges.find((e) => e.id === hover.lineId)
 
   function endsOf(a: FlowNode, b: FlowNode) {
@@ -214,6 +260,7 @@ export function FlowCanvas({
             className={`fnode fnode-${n.kind} ${state}`}
             aria-label={`${FLOW_KINDS[n.kind].label}: ${n.text}`}
             {...board.itemProps(n)}
+            onDoubleClick={() => FLOW_KINDS[n.kind].editableText && setEditingId(n.id)}
           >
             {n.kind === 'decision' ? (
               <polygon
@@ -225,19 +272,27 @@ export function FlowCanvas({
             ) : (
               <circle className="fnode-shape" r={R} />
             )}
-            <text className="fnode-text" textAnchor="middle">
-              {(() => {
-                const lines = wrapText(n.text, n.kind === 'decision' ? 16 : 20, 2)
-                const top = -((lines.length - 1) * LINE) / 2 + 4
-                return lines.map((line, i) => (
-                  <tspan key={i} x="0" y={top + i * LINE}>
-                    {line}
-                  </tspan>
-                ))
-              })()}
-            </text>
+            {n.id === editingId ? (
+              <InlineText
+                node={n}
+                onText={(text) => onText(n.id, text)}
+                onDone={() => setEditingId(null)}
+              />
+            ) : (
+              <text className="fnode-text" textAnchor="middle">
+                {(() => {
+                  const lines = wrapText(n.text, n.kind === 'decision' ? 16 : 20, 2)
+                  const top = -((lines.length - 1) * LINE) / 2 + 4
+                  return lines.map((line, i) => (
+                    <tspan key={i} x="0" y={top + i * LINE}>
+                      {line}
+                    </tspan>
+                  ))
+                })()}
+              </text>
+            )}
             {/* Nothing leaves an end, so it offers nothing to pull. */}
-            {board.showsPorts(n.id) && FLOW_KINDS[n.kind].maxOut > 0 && (
+            {n.id !== editingId && board.showsPorts(n.id) && FLOW_KINDS[n.kind].maxOut > 0 && (
               <Ports at={portsOf(n)} onStart={(e) => board.startWiring(e, n.id)} />
             )}
           </g>
