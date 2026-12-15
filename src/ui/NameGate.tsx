@@ -60,7 +60,7 @@ export function NameGate({
                 autoComplete="off"
                 value={code}
                 onChange={(e) => setCode(e.target.value)}
-                placeholder="6-stelliger Code von deiner Lehrkraft"
+                placeholder="6-stelliger Code von deinem Lehrer"
               />
             </>
           )}
@@ -80,7 +80,7 @@ export function NameGate({
         {/* A plain hash link — App's hashchange listener does the rest. */}
         {hasBackend && (
           <a className="gate-teacher" href="#/lehrer">
-            Anmeldung für Lehrkräfte
+            Anmeldung für Lehrer
           </a>
         )}
       </div>
