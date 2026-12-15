@@ -146,7 +146,7 @@ export function Canvas({
               </text>
             )}
             {board.showsPorts(d.id) && (
-              <Ports at={PORTS} onStart={(e) => board.startWiring(e, d.id)} />
+              <Ports at={PORTS} onStart={(e, port) => board.startWiring(e, d.id, port)} />
             )}
           </g>
         )

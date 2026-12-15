@@ -8,6 +8,7 @@ import {
   nodeById,
   outgoing,
   removeNode,
+  type Side,
   whyCannotConnect,
 } from '../model/flow'
 import type { Finding } from '../model/rules'
@@ -92,10 +93,20 @@ export function FlowEditor({
   )
 
   const connect = useCallback(
-    (fromId: string, toId: string) => {
+    (fromId: string, toId: string, fromSide?: Side, toSide?: Side) => {
       const from = nodeById(flow, fromId)
       const to = nodeById(flow, toId)
       if (!from || !to) return
+      // Pulling an arrow that is already there moves it to the new corners.
+      const existing = flow.edges.find((e) => e.from === fromId && e.to === toId)
+      if (existing && fromSide) {
+        onChange({
+          ...flow,
+          edges: flow.edges.map((e) => (e === existing ? { ...e, fromSide, toSide } : e)),
+        })
+        setNotice(null)
+        return
+      }
       const problem = whyCannotConnect(flow, from, to)
       if (problem) {
         setNotice(problem)
@@ -111,7 +122,10 @@ export function FlowEditor({
           : undefined
       onChange({
         ...flow,
-        edges: [...flow.edges, { id: newFlowId('edge'), from: from.id, to: to.id, label }],
+        edges: [
+          ...flow.edges,
+          { id: newFlowId('edge'), from: from.id, to: to.id, label, fromSide, toSide },
+        ],
       })
       setNotice(null)
     },

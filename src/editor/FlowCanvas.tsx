@@ -1,5 +1,12 @@
-import { useState } from 'react'
-import { FLOW_KINDS, type Flow, type FlowNode, nodeById } from '../model/flow'
+import { useMemo, useState } from 'react'
+import {
+  FLOW_KINDS,
+  type Flow,
+  type FlowEdge,
+  type FlowNode,
+  nodeById,
+  type Side,
+} from '../model/flow'
 import {
   BoardFrame,
   LineDelete,
@@ -9,6 +16,17 @@ import {
   type BoardControls,
   type Positions,
 } from './board'
+import {
+  autoSides,
+  type Box,
+  LANE,
+  middleOf,
+  type Point,
+  portOf,
+  routeArrow,
+  sideAt,
+  SIDES,
+} from './flowRoute'
 
 const W = 158
 const H = 58
@@ -25,11 +43,31 @@ function sizeOf(n: FlowNode) {
   return { halfW: R, halfH: R }
 }
 
+const boxOf = (n: FlowNode): Box => ({ x: n.x, y: n.y, ...sizeOf(n) })
+
 /** Arrows are pulled from the middle of a side, or from a tip of the diamond. */
 function portsOf(n: FlowNode): ReadonlyArray<readonly [number, number]> {
-  const { halfW, halfH } = sizeOf(n)
-  return [[0, -halfH], [halfW, 0], [0, halfH], [-halfW, 0]]
+  const box = { x: 0, y: 0, ...sizeOf(n) }
+  return SIDES.map((side) => {
+    const p = portOf(box, side)
+    return [p.x, p.y] as const
+  })
 }
+
+/** Every symbol but these two: what an arrow between them has to run around. */
+const othersThan = (flow: Flow, ...ids: string[]) =>
+  flow.nodes.filter((n) => !ids.includes(n.id)).map(boxOf)
+
+function routeOf(flow: Flow, e: FlowEdge): Point[] | null {
+  const a = nodeById(flow, e.from)
+  const b = nodeById(flow, e.to)
+  if (!a || !b) return null
+  const others = othersThan(flow, a.id, b.id)
+  const auto = autoSides(boxOf(a), boxOf(b), others)
+  return routeArrow(boxOf(a), e.fromSide ?? auto.from, boxOf(b), e.toSide ?? auto.to, others)
+}
+
+const pointsAttr = (points: readonly Point[]) => points.map((p) => `${p.x},${p.y}`).join(' ')
 
 /** Greedy wrap so a label sits inside its shape instead of spilling over it. */
 function wrapText(text: string, maxChars: number, maxLines: number): string[] {
@@ -53,41 +91,6 @@ function wrapText(text: string, maxChars: number, maxLines: number): string[] {
 }
 
 export type FlowTool = 'select' | 'connect'
-
-/** Where an arrow should touch a symbol, given the direction it comes from. */
-function anchor(n: FlowNode, towardX: number, towardY: number) {
-  const dx = towardX - n.x
-  const dy = towardY - n.y
-  if (n.kind === 'decision') {
-    // Diamond: step out along whichever axis dominates.
-    return Math.abs(dx) * DH > Math.abs(dy) * DW
-      ? { x: n.x + Math.sign(dx) * (DW / 2), y: n.y }
-      : { x: n.x, y: n.y + Math.sign(dy) * (DH / 2) }
-  }
-  if (n.kind === 'start' || n.kind === 'end') {
-    const length = Math.hypot(dx, dy) || 1
-    return { x: n.x + (dx / length) * R, y: n.y + (dy / length) * R }
-  }
-  const halfW = W / 2
-  const halfH = H / 2
-  if (Math.abs(dy) * halfW > Math.abs(dx) * halfH) {
-    return { x: n.x + (dy === 0 ? 0 : (dx / Math.abs(dy)) * halfH), y: n.y + Math.sign(dy) * halfH }
-  }
-  return { x: n.x + Math.sign(dx) * halfW, y: n.y + (dx === 0 ? 0 : (dy / Math.abs(dx)) * halfW) }
-}
-
-/**
- * Beside the middle of an arrow rather than on it: a click on an arrow selects
- * it, to label it Ja or Nein, and must not land on the delete button.
- */
-function besideMiddle(p1: { x: number; y: number }, p2: { x: number; y: number }) {
-  const length = Math.hypot(p2.x - p1.x, p2.y - p1.y) || 1
-  let nx = (p2.y - p1.y) / length
-  let ny = (p1.x - p2.x) / length
-  // To the right of a steep arrow, below a flat one — the label sits above.
-  if (Math.abs(nx) > 0.3 ? nx < 0 : ny < 0) [nx, ny] = [-nx, -ny]
-  return { x: (p1.x + p2.x) / 2 + nx * 26, y: (p1.y + p2.y) / 2 + ny * 26 }
-}
 
 /**
  * A symbol's text, edited in place. It writes through on every key, like the
@@ -163,25 +166,57 @@ export function FlowCanvas({
   onText: (id: string, text: string) => void
   onNodeClick: (id: string) => void
   onBackgroundClick: () => void
-  onConnect: (fromId: string, toId: string) => void
+  onConnect: (fromId: string, toId: string, fromSide: Side, toSide: Side) => void
 }) {
   const board = useBoard({
     items: flow.nodes,
     sizeOf,
+    // Room for an arrow that runs around the outermost symbol.
+    labelSpace: LANE + 10,
+    sideSpace: LANE + 10,
     boxSelect: tool === 'select',
     onMove,
     onItemClick: onNodeClick,
     onBackgroundClick,
-    onConnect,
+    onConnect: (fromId, toId, port, at) => {
+      const fromSide = SIDES[port]!
+      const toSide = dropSide(fromId, fromSide, toId, at)
+      if (toSide) onConnect(fromId, toId, fromSide, toSide)
+    },
     controls,
   })
   const hover = useLineHover(board.busy)
   const [editingId, setEditingId] = useState<string | null>(null)
   const hoveredEdge = flow.edges.find((e) => e.id === hover.lineId)
 
-  function endsOf(a: FlowNode, b: FlowNode) {
-    return { p1: anchor(a, b.x, b.y), p2: anchor(b, a.x, a.y) }
+  const routes = useMemo(() => {
+    const byEdge = new Map<string, Point[]>()
+    for (const e of flow.edges) {
+      const points = routeOf(flow, e)
+      if (points) byEdge.set(e.id, points)
+    }
+    return byEdge
+  }, [flow])
+
+  function dropSide(fromId: string, fromSide: Side, toId: string, at: Point): Side | null {
+    const a = nodeById(flow, fromId)
+    const b = nodeById(flow, toId)
+    if (!a || !b) return null
+    return sideAt(at, boxOf(a), fromSide, boxOf(b), othersThan(flow, fromId, toId))
   }
+
+  /** The arrow being pulled, and the side it would dock on if let go now. */
+  const draft = (() => {
+    const { wiring } = board
+    const from = wiring && nodeById(flow, wiring.fromId)
+    if (!wiring || !from) return null
+    const fromSide = SIDES[wiring.port]!
+    const over = wiring.overId ? nodeById(flow, wiring.overId) : undefined
+    const target = over ? boxOf(over) : { x: wiring.x, y: wiring.y, halfW: 0, halfH: 0 }
+    const others = othersThan(flow, from.id, over?.id ?? '')
+    const toSide = sideAt(wiring, boxOf(from), fromSide, target, others)
+    return { points: routeArrow(boxOf(from), fromSide, target, toSide, others), toSide }
+  })()
 
   return (
     <BoardFrame frame={board.frame} className={`flow-canvas tool-${tool}`} label="Flussdiagramm">
@@ -192,20 +227,19 @@ export function FlowCanvas({
       </defs>
 
       {flow.edges.map((e) => {
-        const a = nodeById(flow, e.from)
-        const b = nodeById(flow, e.to)
-        if (!a || !b) return null
-        const { p1, p2 } = endsOf(a, b)
-        const ends = { x1: p1.x, y1: p1.y, x2: p2.x, y2: p2.y }
+        const route = routes.get(e.id)
+        if (!route) return null
+        const points = pointsAttr(route)
+        const middle = middleOf(route)
         return (
           <g
             key={e.id}
             className={e.id === selectedEdgeId ? 'edge sel' : 'edge'}
             {...hover.hoverProps(e.id)}
           >
-            <line
+            <polyline
               className="edge-hit"
-              {...ends}
+              points={points}
               onPointerDown={(ev) => {
                 // A tap on a tablet has no hover — it shows the button instead.
                 ev.stopPropagation()
@@ -213,13 +247,13 @@ export function FlowCanvas({
               }}
               onClick={() => onSelectEdge(e.id)}
             />
-            <line className="edge-line" {...ends} markerEnd="url(#arrowhead)" />
+            <polyline className="edge-line" points={points} markerEnd="url(#arrowhead)" />
             {e.label && (
               <text
                 className="edge-label"
-                x={(p1.x + p2.x) / 2}
-                y={(p1.y + p2.y) / 2 - 6}
-                textAnchor="middle"
+                x={middle.x + (middle.vertical ? 12 : 0)}
+                y={middle.y + (middle.vertical ? 0 : -6)}
+                textAnchor={middle.vertical ? 'start' : 'middle'}
               >
                 {e.label}
               </text>
@@ -228,23 +262,13 @@ export function FlowCanvas({
         )
       })}
 
-      {board.wiring && board.wiringEnd && (() => {
-        const from = nodeById(flow, board.wiring.fromId)
-        if (!from) return null
-        const over = board.wiring.overId ? nodeById(flow, board.wiring.overId) : undefined
-        const p1 = anchor(from, board.wiringEnd.x, board.wiringEnd.y)
-        const p2 = over ? anchor(over, from.x, from.y) : board.wiringEnd
-        return (
-          <line
-            className="edge-line wire-draft"
-            x1={p1.x}
-            y1={p1.y}
-            x2={p2.x}
-            y2={p2.y}
-            markerEnd="url(#arrowhead)"
-          />
-        )
-      })()}
+      {draft && (
+        <polyline
+          className="edge-line wire-draft"
+          points={pointsAttr(draft.points)}
+          markerEnd="url(#arrowhead)"
+        />
+      )}
 
       {flow.nodes.map((n) => {
         const state = [
@@ -293,8 +317,20 @@ export function FlowCanvas({
             )}
             {/* Nothing leaves an end, so it offers nothing to pull. */}
             {n.id !== editingId && board.showsPorts(n.id) && FLOW_KINDS[n.kind].maxOut > 0 && (
-              <Ports at={portsOf(n)} onStart={(e) => board.startWiring(e, n.id)} />
+              <Ports at={portsOf(n)} onStart={(e, port) => board.startWiring(e, n.id, port)} />
             )}
+            {/* Where the pulled arrow can dock, the side it would take drawn bigger. */}
+            {draft &&
+              board.wiring?.overId === n.id &&
+              portsOf(n).map(([x, y], i) => (
+                <circle
+                  key={i}
+                  className="port"
+                  cx={x}
+                  cy={y}
+                  r={SIDES[i] === draft.toSide ? 9 : 5}
+                />
+              ))}
           </g>
         )
       })}
@@ -302,11 +338,15 @@ export function FlowCanvas({
       {hoveredEdge && (() => {
         const a = nodeById(flow, hoveredEdge.from)
         const b = nodeById(flow, hoveredEdge.to)
-        if (!a || !b) return null
-        const { p1, p2 } = endsOf(a, b)
+        const route = routes.get(hoveredEdge.id)
+        if (!a || !b || !route) return null
+        // Beside the arrow, not on it: a click there selects it, to label it Ja
+        // or Nein. The label has the other side.
+        const { x, y, vertical } = middleOf(route)
         return (
           <LineDelete
-            {...besideMiddle(p1, p2)}
+            x={vertical ? x - 26 : x}
+            y={vertical ? y : y + 26}
             label={`Pfeil ${a.text} → ${b.text} löschen`}
             onEnter={() => hover.show(hoveredEdge.id)}
             onLeave={hover.hide}

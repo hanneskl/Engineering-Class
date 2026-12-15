@@ -9,6 +9,8 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 
 /** How far the pointer may travel before a press counts as a drag, not a click. */
 const DRAG_THRESHOLD = 5
+/** How far outside a symbol a pulled connection still counts as dropped on it. */
+const PORT_REACH = 8
 
 /** Spacing of the background grid; symbol centres snap to its crossings. */
 export const GRID = 20
@@ -235,6 +237,7 @@ export function useBoard<T extends Item>({
   items,
   sizeOf,
   labelSpace = 0,
+  sideSpace = 0,
   boxSelect,
   onMove,
   onItemClick,
@@ -246,12 +249,15 @@ export function useBoard<T extends Item>({
   sizeOf: (item: T) => Size
   /** Extra room below a symbol for text printed under it. */
   labelSpace?: number
+  /** Extra room right of a symbol for lines running around it. */
+  sideSpace?: number
   /** Whether dragging over the empty board pulls open a selection box. */
   boxSelect: boolean
   onMove: (positions: Positions) => void
   onItemClick: (id: string) => void
   onBackgroundClick: () => void
-  onConnect: (fromId: string, toId: string) => void
+  /** Also says which port was pulled, and where exactly it was let go. */
+  onConnect: (fromId: string, toId: string, port: number, at: { x: number; y: number }) => void
   controls: BoardControls
 }) {
   const { zoom, selectedIds, onSelect, onZoom, isOverTrash, onTrashHover, onTrash } = controls
@@ -271,7 +277,7 @@ export function useBoard<T extends Item>({
   >(null)
   /** A connection being pulled from a port: where it's from, and where the pointer is. */
   const [wiring, setWiring] = useState<
-    { fromId: string; x: number; y: number; overId: string | null } | null
+    { fromId: string; port: number; x: number; y: number; overId: string | null } | null
   >(null)
   // Set once a press on a port has been dealt with, so that a click the browser
   // may still send for it is ignored. Cleared by the next press on a symbol.
@@ -284,7 +290,7 @@ export function useBoard<T extends Item>({
   // Pixels per drawing unit, and how big the drawing is: at least the pane,
   // at least the classic 900 x 560, and always enough to hold every symbol.
   const scale = ((pane.w || VIEW_W) / VIEW_W) * zoom
-  const right = Math.max(0, ...items.map((i) => i.x + sizeOf(i).halfW))
+  const right = Math.max(0, ...items.map((i) => i.x + sizeOf(i).halfW + sideSpace))
   const bottom = Math.max(0, ...items.map((i) => i.y + sizeOf(i).halfH + labelSpace))
   const worldW = Math.max(
     VIEW_W,
@@ -311,10 +317,11 @@ export function useBoard<T extends Item>({
     return () => el.removeEventListener('wheel', onWheel)
   }, [onZoom])
 
+  /** With a little reach, so a port on the edge can be hit from outside too. */
   function itemAt(x: number, y: number): T | undefined {
     return items.find((i) => {
       const { halfW, halfH } = sizeOf(i)
-      return Math.abs(i.x - x) <= halfW && Math.abs(i.y - y) <= halfH
+      return Math.abs(i.x - x) <= halfW + PORT_REACH && Math.abs(i.y - y) <= halfH + PORT_REACH
     })
   }
 
@@ -329,12 +336,12 @@ export function useBoard<T extends Item>({
     }
   }
 
-  function startWiring(e: React.PointerEvent, fromId: string) {
+  function startWiring(e: React.PointerEvent, fromId: string, port: number) {
     // Not a drag of the symbol — the port is inside the symbol's <g>.
     e.stopPropagation()
     e.preventDefault()
     additivePress.current = e.shiftKey || e.metaKey || e.ctrlKey
-    setWiring({ fromId, ...toSvgPoint(e), overId: null })
+    setWiring({ fromId, port, ...toSvgPoint(e), overId: null })
   }
 
   /**
@@ -427,7 +434,7 @@ export function useBoard<T extends Item>({
       // Let go where it was pressed, it was a click on the symbol. The browser
       // won't say so: the ports vanish while pulling, and with them the click.
       if (target?.id === wiring.fromId) press(target.id)
-      else if (target) onConnect(wiring.fromId, target.id)
+      else if (target) onConnect(wiring.fromId, target.id, wiring.port, p)
       portHandled.current = true
       setWiring(null)
     }
@@ -592,12 +599,19 @@ export function Ports({
   onStart,
 }: {
   at: ReadonlyArray<readonly [number, number]>
-  onStart: (e: React.PointerEvent) => void
+  onStart: (e: React.PointerEvent, port: number) => void
 }) {
   return (
     <>
-      {at.map(([x, y]) => (
-        <circle key={`${x},${y}`} className="port" cx={x} cy={y} r={6} onPointerDown={onStart} />
+      {at.map(([x, y], i) => (
+        <circle
+          key={`${x},${y}`}
+          className="port"
+          cx={x}
+          cy={y}
+          r={6}
+          onPointerDown={(e) => onStart(e, i)}
+        />
       ))}
     </>
   )

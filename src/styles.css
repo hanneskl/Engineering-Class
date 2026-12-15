@@ -713,7 +713,7 @@ button.choice.sel { background: var(--accent-wash); }
 
 /* Lies over the wide .edge-hit, which is what takes the click. */
 .edge-line { stroke: var(--muted); stroke-width: 2; fill: none; pointer-events: none; }
-.edge-hit { stroke: transparent; stroke-width: 16; cursor: pointer; }
+.edge-hit { stroke: transparent; stroke-width: 16; fill: none; cursor: pointer; }
 .edge.sel .edge-line { stroke: var(--accent); stroke-width: 3; }
 .edge-label {
   pointer-events: none;

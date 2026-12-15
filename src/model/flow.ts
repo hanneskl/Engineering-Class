@@ -18,12 +18,17 @@ export type FlowNode = {
   y: number
 }
 
+export type Side = 'top' | 'right' | 'bottom' | 'left'
+
 export type FlowEdge = {
   id: string
   from: string
   to: string
   /** "Ja" / "Nein" on the two branches out of a decision. */
   label?: string
+  /** Where the arrow was pulled from and let go. Without them the canvas picks. */
+  fromSide?: Side
+  toSide?: Side
 }
 
 export type Flow = {
