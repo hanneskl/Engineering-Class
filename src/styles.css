@@ -584,7 +584,8 @@ button.choice.sel { background: var(--accent-wash); }
   border-radius: 8px; padding: .4rem .85rem; font-size: .9rem; font-weight: 600;
 }
 .tool.on { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
-.toolbar-hint { color: var(--muted); font-size: .85rem; flex: 1; min-width: 12rem; }
+/* As tall as the longest hint, so switching tools doesn't shift the drawing. */
+.toolbar-hint { color: var(--muted); font-size: .85rem; flex: 1; min-width: 12rem; min-height: 3.8rem; align-content: center; }
 .zoom { display: flex; gap: .2rem; margin-left: auto; }
 .zoom .tool { padding: .4rem .6rem; min-width: 2.2rem; }
 .zoom .tool:disabled { opacity: .4; }
@@ -656,7 +657,9 @@ button.choice.sel { background: var(--accent-wash); }
   fill: var(--accent-wash); fill-opacity: .5; stroke: var(--accent);
   stroke-dasharray: 4 3; pointer-events: none;
 }
-.node.trash { opacity: .45; }
+.node.trash, .fnode.trash { opacity: .45; }
+/* A glow as well as the outline: the outline of a faulty symbol stays red. */
+.node.sel .node-box, .fnode.sel .fnode-shape { filter: drop-shadow(0 0 5px var(--accent)); }
 
 .node { cursor: grab; }
 .node:focus { outline: none; }
@@ -708,7 +711,8 @@ button.choice.sel { background: var(--accent-wash); }
 
 .flow-canvas.tool-connect { cursor: crosshair; }
 
-.edge-line { stroke: var(--muted); stroke-width: 2; fill: none; }
+/* Lies over the wide .edge-hit, which is what takes the click. */
+.edge-line { stroke: var(--muted); stroke-width: 2; fill: none; pointer-events: none; }
 .edge-hit { stroke: transparent; stroke-width: 16; cursor: pointer; }
 .edge.sel .edge-line { stroke: var(--accent); stroke-width: 3; }
 .edge-label {
@@ -726,11 +730,13 @@ button.choice.sel { background: var(--accent-wash); }
 .fnode-end .fnode-shape { fill: #d70015; stroke: #d70015; }
 .fnode-start .fnode-text, .fnode-end .fnode-text { fill: #fff; }
 .fnode-decision .fnode-shape { fill: var(--hint-bg); stroke: var(--hint-line); }
+.edge:hover .edge-line { stroke-width: 3; }
 .fnode.sel .fnode-shape { stroke: var(--accent); stroke-width: 3; }
 .fnode.linking .fnode-shape { stroke: var(--accent); stroke-width: 3; stroke-dasharray: 5 4; }
 .fnode.faulty .fnode-shape { stroke: var(--bad); stroke-width: 3; }
 /* A red outline would vanish on the red end. */
 .fnode-start.faulty .fnode-shape, .fnode-end.faulty .fnode-shape { stroke: var(--ink); stroke-width: 4; }
+.fnode.drop .fnode-shape { stroke: var(--good-bright); stroke-width: 4; }
 .fnode-text { fill: var(--ink); font-size: 13px; font-weight: 600; pointer-events: none; }
 
 /* Palette swatches echo the shapes on the canvas. */

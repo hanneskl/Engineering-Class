@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   DEVICES,
   type DeviceType,
@@ -12,27 +12,12 @@ import {
 } from '../model/plan'
 import { whyCannotLink, type Finding } from '../model/rules'
 import { assignAddresses } from '../model/dhcp'
-import { Canvas, MEDIUM_LABEL, ZOOM_MAX, ZOOM_MIN, type Positions, type Tool } from './Canvas'
+import { MultiSelection, ZoomButtons, useBoardControls } from './board'
+import { Canvas, MEDIUM_LABEL, type Tool } from './Canvas'
 import { Palette } from './Palette'
 import { Inspector } from './Inspector'
 
 const ROW_BY_GROUP = { aussen: 0, netz: 1, geraete: 2 } as const
-
-const ZOOM_STEP = 0.25
-
-/** Every listed device gone, with every cable that ended at one of them. */
-function removeDevices(plan: Plan, ids: string[]): Plan {
-  return ids.reduce(removeDevice, plan)
-}
-
-/** Typing in a field must never delete the device being edited. */
-function isTyping(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false
-  return (
-    target.isContentEditable ||
-    ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)
-  )
-}
 
 /**
  * The drawing surface plus everything around it. Validation runs on every
@@ -50,10 +35,6 @@ export function NetworkEditor({
   findings: Finding[]
 }) {
   const [tool, setTool] = useState<Tool>('select')
-  const [selectedIds, setSelectedIds] = useState<string[]>([])
-  const [zoom, setZoom] = useState(1)
-  const paletteRef = useRef<HTMLDivElement>(null)
-  const [trashHover, setTrashHover] = useState(false)
   const [linkFromId, setLinkFromId] = useState<string | null>(null)
   /**
    * Transient notices disappear on their own; the ones explaining why a link
@@ -61,6 +42,13 @@ export function NetworkEditor({
    * still be reading it.
    */
   const [notice, setNotice] = useState<{ text: string; transient?: boolean } | null>(null)
+
+  const { selection, select, removeSymbols, paletteRef, trashHover, controls } = useBoardControls({
+    exists: (id) => deviceById(plan, id) !== undefined,
+    onRemove: (ids) => onChange(ids.reduce(removeDevice, plan)),
+    onClear: () => setLinkFromId(null),
+  })
+  const selected = selection.length === 1 ? (deviceById(plan, selection[0]!) ?? null) : null
 
   useEffect(() => {
     if (!notice?.transient) return
@@ -96,10 +84,10 @@ export function NetworkEditor({
       } while (taken(x, y) && slot < 18)
       const device = makeDevice(plan, type, x, y)
       onChange({ ...plan, devices: [...plan.devices, device] })
-      setSelectedIds([device.id])
+      select([device.id])
       setNotice(null)
     },
-    [plan, onChange],
+    [plan, onChange, select],
   )
 
   const tryLink = useCallback(
@@ -140,47 +128,6 @@ export function NetworkEditor({
     [tool, linkFromId, tryLink],
   )
 
-  // Ids of devices that no longer exist (an undo, a reset) drop out here.
-  const selection = selectedIds.filter((id) => deviceById(plan, id))
-  const selected = selection.length === 1 ? (deviceById(plan, selection[0]!) ?? null) : null
-
-  const removeSelected = useCallback(
-    (ids: string[]) => {
-      if (ids.length === 0) return
-      onChange(removeDevices(plan, ids))
-      setSelectedIds([])
-      setLinkFromId(null)
-    },
-    [plan, onChange],
-  )
-
-  // Entf and the Backspace key delete whatever is selected; Esc lets go of it.
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (isTyping(e.target)) return
-      if (e.key === 'Delete' || e.key === 'Backspace') {
-        if (selection.length === 0) return
-        e.preventDefault()
-        removeSelected(selection)
-      } else if (e.key === 'Escape') {
-        setSelectedIds([])
-        setLinkFromId(null)
-      }
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [selection, removeSelected])
-
-  const isOverTrash = useCallback((x: number, y: number) => {
-    const box = paletteRef.current?.getBoundingClientRect()
-    return Boolean(box && x >= box.left && x <= box.right && y >= box.top && y <= box.bottom)
-  }, [])
-
-  const zoomTo = useCallback(
-    (next: number) => setZoom(Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, next))),
-    [],
-  )
-
   return (
     <div className="editor">
       <div className="toolbar">
@@ -205,27 +152,7 @@ export function NetworkEditor({
               ? `Klick jetzt das zweite Gerät an — ${deviceById(plan, linkFromId)?.name} ist ausgewählt.`
               : 'Klick zwei Geräte nacheinander an, um sie zu verbinden.'}
         </span>
-        <div className="zoom" role="group" aria-label="Zoom">
-          <button
-            className="tool"
-            onClick={() => zoomTo(zoom - ZOOM_STEP)}
-            disabled={zoom <= ZOOM_MIN}
-            aria-label="Verkleinern"
-          >
-            −
-          </button>
-          <button className="tool zoom-level" onClick={() => setZoom(1)} title="Zurück auf 100 %">
-            {Math.round(zoom * 100)} %
-          </button>
-          <button
-            className="tool"
-            onClick={() => zoomTo(zoom + ZOOM_STEP)}
-            disabled={zoom >= ZOOM_MAX}
-            aria-label="Vergrößern"
-          >
-            +
-          </button>
-        </div>
+        <ZoomButtons zoom={controls.zoom} onZoom={controls.onZoom} />
       </div>
 
       {notice && (
@@ -239,13 +166,11 @@ export function NetworkEditor({
         <Canvas
           plan={plan}
           tool={tool}
-          zoom={zoom}
-          selectedIds={selection}
           linkFromId={linkFromId}
           faultyIds={faultyIds}
+          controls={controls}
           onLink={tryLink}
-          onSelect={setSelectedIds}
-          onMove={(positions: Positions) =>
+          onMove={(positions) =>
             onChange({
               ...plan,
               devices: plan.devices.map((d) => (positions[d.id] ? { ...d, ...positions[d.id] } : d)),
@@ -256,21 +181,13 @@ export function NetworkEditor({
           onRemoveLink={(linkId) =>
             onChange({ ...plan, links: plan.links.filter((l) => l.id !== linkId) })
           }
-          onZoom={zoomTo}
-          isOverTrash={isOverTrash}
-          onTrashHover={setTrashHover}
-          onTrash={removeSelected}
         />
         {selection.length > 1 ? (
-          <aside className="inspector">
-            <p className="insp-multi">
-              <strong>{selection.length} Geräte markiert.</strong> Zieh eins davon, um alle
-              zusammen zu verschieben.
-            </p>
-            <button className="ghost danger" onClick={() => removeSelected(selection)}>
-              Alle {selection.length} löschen
-            </button>
-          </aside>
+          <MultiSelection
+            count={selection.length}
+            noun="Geräte"
+            onRemove={() => removeSymbols(selection)}
+          />
         ) : (
         <Inspector
           plan={plan}
@@ -289,7 +206,7 @@ export function NetworkEditor({
               ),
             })
           }
-          onRemove={(id) => removeSelected([id])}
+          onRemove={(id) => removeSymbols([id])}
           onRemoveLink={(linkId) =>
             onChange({ ...plan, links: plan.links.filter((l) => l.id !== linkId) })
           }

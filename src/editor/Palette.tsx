@@ -1,4 +1,5 @@
 import { DEVICES, type DeviceType } from '../model/plan'
+import { PaletteBox } from './board'
 import { DeviceIcon } from './icons'
 
 const GROUPS: Array<{ key: 'aussen' | 'netz' | 'geraete'; title: string }> = [
@@ -9,26 +10,17 @@ const GROUPS: Array<{ key: 'aussen' | 'netz' | 'geraete'; title: string }> = [
 
 const TYPES = Object.keys(DEVICES) as DeviceType[]
 
-/**
- * Where devices come from — and where they go back to: a device dragged off
- * the canvas and dropped here is deleted (#3). `trash` is set while one hovers.
- */
 export function Palette({
   onAdd,
   boxRef,
   trash,
 }: {
   onAdd: (type: DeviceType) => void
-  boxRef?: React.Ref<HTMLDivElement>
-  trash?: boolean
+  boxRef: React.Ref<HTMLDivElement>
+  trash: boolean
 }) {
   return (
-    <div ref={boxRef} className={`palette${trash ? ' trash' : ''}`}>
-      {trash && (
-        <div className="palette-trash" aria-live="polite">
-          Loslassen zum Löschen
-        </div>
-      )}
+    <PaletteBox boxRef={boxRef} trash={trash}>
       {GROUPS.map((g) => (
         <section key={g.key}>
           <h3>{g.title}</h3>
@@ -47,6 +39,6 @@ export function Palette({
           </div>
         </section>
       ))}
-    </div>
+    </PaletteBox>
   )
 }

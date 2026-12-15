@@ -11,9 +11,13 @@ import {
   whyCannotConnect,
 } from '../model/flow'
 import type { Finding } from '../model/rules'
+import { snap, MultiSelection, PaletteBox, ZoomButtons, useBoardControls } from './board'
 import { FlowCanvas, type FlowTool } from './FlowCanvas'
 
 const KINDS: FlowKind[] = ['start', 'process', 'decision', 'end']
+
+/** Centre to centre, for symbols added one below the other. A diamond is taller and needs more. */
+const stepBetween = (a: FlowKind, b: FlowKind) => (a === 'decision' || b === 'decision' ? 120 : 100)
 
 export function FlowEditor({
   flow,
@@ -25,7 +29,6 @@ export function FlowEditor({
   findings: Finding[]
 }) {
   const [tool, setTool] = useState<FlowTool>('select')
-  const [selectedId, setSelectedId] = useState<string | null>(null)
   const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null)
   const [connectFromId, setConnectFromId] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
@@ -35,6 +38,26 @@ export function FlowEditor({
     [findings],
   )
 
+  const removeEdge = (id: string) => {
+    onChange({ ...flow, edges: flow.edges.filter((e) => e.id !== id) })
+    setSelectedEdgeId(null)
+  }
+
+  const { selection, select, removeSymbols, paletteRef, trashHover, controls } = useBoardControls({
+    exists: (id) => nodeById(flow, id) !== undefined,
+    onRemove: (ids) => onChange(ids.reduce(removeNode, flow)),
+    onClear: () => {
+      setSelectedEdgeId(null)
+      setConnectFromId(null)
+    },
+    // An arrow is selected on its own, never together with symbols.
+    onDeleteOther: () => {
+      if (!flow.edges.some((e) => e.id === selectedEdgeId)) return false
+      removeEdge(selectedEdgeId!)
+      return true
+    },
+  })
+
   const addNode = useCallback(
     (kind: FlowKind) => {
       // Straight down the middle: flowcharts read top to bottom, and a single
@@ -42,8 +65,11 @@ export function FlowEditor({
       // "Ende" always stays the lowest symbol: a student who places it early
       // and then keeps adding steps would otherwise get those steps *below*
       // it, with the arrow between them drawn straight through the end.
-      const below = (ns: typeof flow.nodes) =>
-        ns.length ? Math.max(...ns.map((n) => n.y)) + 88 : 70
+      const below = (ns: typeof flow.nodes) => {
+        if (ns.length === 0) return 80
+        const lowest = ns.reduce((a, b) => (b.y > a.y ? b : a))
+        return snap(lowest.y + stepBetween(lowest.kind, kind))
+      }
       const isEnd = (n: { kind: FlowKind }) => n.kind === 'end'
       const y =
         kind === 'end' || !flow.nodes.some(isEnd)
@@ -53,10 +79,37 @@ export function FlowEditor({
       const nodes =
         kind === 'end'
           ? flow.nodes
-          : flow.nodes.map((n) => (isEnd(n) && n.y <= y ? { ...n, y: y + 88 } : n))
+          : flow.nodes.map((n) => (isEnd(n) && n.y < y + stepBetween(kind, n.kind) ? { ...n, y: y + stepBetween(kind, n.kind) } : n))
       onChange({ ...flow, nodes: [...nodes, node] })
-      setSelectedId(node.id)
+      select([node.id])
       setSelectedEdgeId(null)
+      setNotice(null)
+    },
+    [flow, onChange, select],
+  )
+
+  const connect = useCallback(
+    (fromId: string, toId: string) => {
+      const from = nodeById(flow, fromId)
+      const to = nodeById(flow, toId)
+      if (!from || !to) return
+      const problem = whyCannotConnect(flow, from, to)
+      if (problem) {
+        setNotice(problem)
+        return
+      }
+      // A decision's two exits are Ja then Nein, so they are never unlabelled —
+      // and a redrawn arrow gets back whichever of the two is missing.
+      const label =
+        from.kind === 'decision'
+          ? outgoing(flow, from.id).some((e) => e.label === 'Ja')
+            ? 'Nein'
+            : 'Ja'
+          : undefined
+      onChange({
+        ...flow,
+        edges: [...flow.edges, { id: newFlowId('edge'), from: from.id, to: to.id, label }],
+      })
       setNotice(null)
     },
     [flow, onChange],
@@ -64,44 +117,21 @@ export function FlowEditor({
 
   const handleNodeClick = useCallback(
     (id: string) => {
+      setSelectedEdgeId(null)
       if (tool !== 'connect') return
       if (!connectFromId) {
         setConnectFromId(id)
         setNotice(null)
         return
       }
-      if (connectFromId === id) {
-        setConnectFromId(null)
-        return
-      }
-      const from = nodeById(flow, connectFromId)
-      const to = nodeById(flow, id)
-      if (!from || !to) return
-      const problem = whyCannotConnect(flow, from, to)
-      if (problem) {
-        setNotice(problem)
-        setConnectFromId(null)
-        return
-      }
-      // A decision's two exits are Ja then Nein, so they are never unlabelled.
-      const label =
-        from.kind === 'decision'
-          ? outgoing(flow, from.id).length === 0
-            ? 'Ja'
-            : 'Nein'
-          : undefined
-      onChange({
-        ...flow,
-        edges: [...flow.edges, { id: newFlowId('edge'), from: from.id, to: to.id, label }],
-      })
+      if (connectFromId !== id) connect(connectFromId, id)
       setConnectFromId(null)
-      setNotice(null)
     },
-    [tool, connectFromId, flow, onChange],
+    [tool, connectFromId, connect],
   )
 
-  const selected = selectedId ? (nodeById(flow, selectedId) ?? null) : null
-  const selectedEdge = flow.edges.find((e) => e.id === selectedEdgeId) ?? null
+  const selected = selection.length === 1 ? (nodeById(flow, selection[0]!) ?? null) : null
+  const selectedEdge = selection.length === 0 ? (flow.edges.find((e) => e.id === selectedEdgeId) ?? null) : null
 
   return (
     <div className="editor">
@@ -130,11 +160,12 @@ export function FlowEditor({
         </button>
         <span className="toolbar-hint">
           {tool === 'select'
-            ? 'Symbole anklicken, verschieben und beschriften.'
+            ? 'Symbole anklicken, verschieben und beschriften, mit Shift mehrere. Für einen Pfeil vom grünen Punkt zum nächsten Symbol ziehen.'
             : connectFromId
               ? `Klick jetzt das Ziel an — von ${nodeById(flow, connectFromId)?.text} aus.`
               : 'Klick zwei Symbole nacheinander an, um einen Pfeil zu ziehen.'}
         </span>
+        <ZoomButtons zoom={controls.zoom} onZoom={controls.onZoom} />
       </div>
 
       {notice && (
@@ -144,7 +175,7 @@ export function FlowEditor({
       )}
 
       <div className="editor-body">
-        <div className="palette">
+        <PaletteBox boxRef={paletteRef} trash={trashHover}>
           <section>
             <h3>Symbole</h3>
             <div className="palette-items">
@@ -161,27 +192,41 @@ export function FlowEditor({
               ))}
             </div>
           </section>
-        </div>
+        </PaletteBox>
 
         <FlowCanvas
           flow={flow}
           tool={tool}
-          selectedId={selectedId}
           connectFromId={connectFromId}
-          selectedEdgeId={selectedEdgeId}
+          selectedEdgeId={selectedEdge?.id ?? null}
           faultyIds={faultyIds}
-          onSelect={setSelectedId}
-          onSelectEdge={setSelectedEdgeId}
-          onMove={(id, x, y) =>
+          controls={controls}
+          onSelectEdge={(id) => {
+            select([])
+            setSelectedEdgeId(id)
+          }}
+          onRemoveEdge={removeEdge}
+          onMove={(positions) =>
             onChange({
               ...flow,
-              nodes: flow.nodes.map((n) => (n.id === id ? { ...n, x, y } : n)),
+              nodes: flow.nodes.map((n) => (positions[n.id] ? { ...n, ...positions[n.id] } : n)),
             })
           }
           onNodeClick={handleNodeClick}
-          onBackgroundClick={() => setConnectFromId(null)}
+          onBackgroundClick={() => {
+            setConnectFromId(null)
+            setSelectedEdgeId(null)
+          }}
+          onConnect={connect}
         />
 
+        {selection.length > 1 ? (
+          <MultiSelection
+            count={selection.length}
+            noun="Symbole"
+            onRemove={() => removeSymbols(selection)}
+          />
+        ) : (
         <aside className="inspector">
           {selectedEdge ? (
             <>
@@ -212,10 +257,7 @@ export function FlowEditor({
               </div>
               <button
                 className="ghost danger"
-                onClick={() => {
-                  onChange({ ...flow, edges: flow.edges.filter((e) => e.id !== selectedEdge.id) })
-                  setSelectedEdgeId(null)
-                }}
+                onClick={() => removeEdge(selectedEdge.id)}
               >
                 Pfeil löschen
               </button>
@@ -285,10 +327,7 @@ export function FlowEditor({
 
               <button
                 className="ghost danger"
-                onClick={() => {
-                  onChange(removeNode(flow, selected.id))
-                  setSelectedId(null)
-                }}
+                onClick={() => removeSymbols([selected.id])}
               >
                 Symbol löschen
               </button>
@@ -302,6 +341,7 @@ export function FlowEditor({
             </div>
           )}
         </aside>
+        )}
       </div>
     </div>
   )

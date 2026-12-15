@@ -145,7 +145,7 @@ export function whyCannotConnect(flow: Flow, from: FlowNode, to: FlowNode): stri
   }
   if (outgoing(flow, from.id).length >= spec.maxOut) {
     return spec.maxOut === 1
-      ? `Aus "${from.text}" geht schon ein Pfeil heraus. Eine ${spec.label} hat genau einen Ausgang.`
+      ? `Aus "${from.text}" geht schon ein Pfeil heraus. ${from.kind === 'start' ? 'Der Start' : 'Eine Aktion'} hat genau einen Ausgang.`
       : `Aus "${from.text}" gehen schon zwei Pfeile heraus — einer für Ja, einer für Nein.`
   }
   if (to.kind === 'start') {

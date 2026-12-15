@@ -1,7 +1,14 @@
-import { useRef, useState } from 'react'
-import { type Flow, type FlowNode, nodeById } from '../model/flow'
+import { FLOW_KINDS, type Flow, type FlowNode, nodeById } from '../model/flow'
+import {
+  BoardFrame,
+  LineDelete,
+  Ports,
+  useBoard,
+  useLineHover,
+  type BoardControls,
+  type Positions,
+} from './board'
 
-const DRAG_THRESHOLD = 5
 const W = 158
 const H = 58
 /** Decisions are wide and flat: their text is a question, not one verb. */
@@ -10,11 +17,18 @@ const DH = 96
 /** Start and end are true circles; their text is always just "Start" or "Ende". */
 const R = 32
 const LINE = 14
-const VIEW_W = 900
-const VIEW_H = 620
 
-/** Keeps a dragged symbol on the canvas — off the edge it is clipped and lost. */
-const clamp = (v: number, min: number, max: number) => Math.min(Math.max(v, min), max)
+function sizeOf(n: FlowNode) {
+  if (n.kind === 'decision') return { halfW: DW / 2, halfH: DH / 2 }
+  if (n.kind === 'process') return { halfW: W / 2, halfH: H / 2 }
+  return { halfW: R, halfH: R }
+}
+
+/** Arrows are pulled from the middle of a side, or from a tip of the diamond. */
+function portsOf(n: FlowNode): ReadonlyArray<readonly [number, number]> {
+  const { halfW, halfH } = sizeOf(n)
+  return [[0, -halfH], [halfW, 0], [0, halfH], [-halfW, 0]]
+}
 
 /** Greedy wrap so a label sits inside its shape instead of spilling over it. */
 function wrapText(text: string, maxChars: number, maxLines: number): string[] {
@@ -61,136 +75,99 @@ function anchor(n: FlowNode, towardX: number, towardY: number) {
   return { x: n.x + Math.sign(dx) * halfW, y: n.y + (dx === 0 ? 0 : (dy / Math.abs(dx)) * halfW) }
 }
 
+/**
+ * Beside the middle of an arrow rather than on it: a click on an arrow selects
+ * it, to label it Ja or Nein, and must not land on the delete button.
+ */
+function besideMiddle(p1: { x: number; y: number }, p2: { x: number; y: number }) {
+  const length = Math.hypot(p2.x - p1.x, p2.y - p1.y) || 1
+  let nx = (p2.y - p1.y) / length
+  let ny = (p1.x - p2.x) / length
+  // To the right of a steep arrow, below a flat one — the label sits above.
+  if (Math.abs(nx) > 0.3 ? nx < 0 : ny < 0) [nx, ny] = [-nx, -ny]
+  return { x: (p1.x + p2.x) / 2 + nx * 26, y: (p1.y + p2.y) / 2 + ny * 26 }
+}
+
+/**
+ * The flowchart. Draws the four symbols and their arrows; selecting, moving,
+ * deleting, scrolling and zooming are the shared board's (`board.tsx`), so it
+ * handles exactly like the network plan in M2.
+ */
 export function FlowCanvas({
   flow,
   tool,
-  selectedId,
   connectFromId,
   selectedEdgeId,
   faultyIds,
-  onSelect,
+  controls,
   onSelectEdge,
+  onRemoveEdge,
   onMove,
   onNodeClick,
   onBackgroundClick,
+  onConnect,
 }: {
   flow: Flow
   tool: FlowTool
-  selectedId: string | null
   connectFromId: string | null
   selectedEdgeId: string | null
   faultyIds: Set<string>
-  onSelect: (id: string | null) => void
-  onSelectEdge: (id: string | null) => void
-  onMove: (id: string, x: number, y: number) => void
+  controls: BoardControls
+  onSelectEdge: (id: string) => void
+  onRemoveEdge: (id: string) => void
+  onMove: (positions: Positions) => void
   onNodeClick: (id: string) => void
   onBackgroundClick: () => void
+  onConnect: (fromId: string, toId: string) => void
 }) {
-  const svgRef = useRef<SVGSVGElement>(null)
-  const [dragging, setDragging] = useState<
-    { id: string; dx: number; dy: number; startX: number; startY: number } | null
-  >(null)
-  const [moved, setMoved] = useState(false)
+  const board = useBoard({
+    items: flow.nodes,
+    sizeOf,
+    boxSelect: tool === 'select',
+    onMove,
+    onItemClick: onNodeClick,
+    onBackgroundClick,
+    onConnect,
+    controls,
+  })
+  const hover = useLineHover(board.busy)
+  const hoveredEdge = flow.edges.find((e) => e.id === hover.lineId)
 
-  function toSvgPoint(e: { clientX: number; clientY: number }) {
-    const svg = svgRef.current
-    if (!svg) return { x: 0, y: 0 }
-    const rect = svg.getBoundingClientRect()
-    const vb = svg.viewBox.baseVal
-    return {
-      x: ((e.clientX - rect.left) / rect.width) * vb.width,
-      y: ((e.clientY - rect.top) / rect.height) * vb.height,
-    }
-  }
-
-  function startDrag(e: React.PointerEvent<SVGGElement>, n: FlowNode) {
-    const p = toSvgPoint(e)
-    setDragging({ id: n.id, dx: p.x - n.x, dy: p.y - n.y, startX: p.x, startY: p.y })
-    setMoved(false)
-    // Without this the browser starts selecting the SVG labels the drag
-    // passes over. Focus is restored by hand, since preventDefault drops it.
-    e.preventDefault()
-    e.currentTarget.focus()
-    e.currentTarget.setPointerCapture?.(e.pointerId)
+  function endsOf(a: FlowNode, b: FlowNode) {
+    return { p1: anchor(a, b.x, b.y), p2: anchor(b, a.x, a.y) }
   }
 
   return (
-    <svg
-      ref={svgRef}
-      className={`canvas flow-canvas tool-${tool}`}
-      viewBox={`0 0 ${VIEW_W} ${VIEW_H}`}
-      role="application"
-      aria-label="Flussdiagramm"
-      onPointerMove={(e) => {
-        if (!dragging) return
-        const p = toSvgPoint(e)
-        if (!moved && Math.hypot(p.x - dragging.startX, p.y - dragging.startY) < DRAG_THRESHOLD) {
-          return
-        }
-        setMoved(true)
-        const halfW = DW / 2
-        const halfH = DH / 2
-        onMove(
-          dragging.id,
-          Math.round(clamp(p.x - dragging.dx, halfW, VIEW_W - halfW)),
-          Math.round(clamp(p.y - dragging.dy, halfH, VIEW_H - halfH)),
-        )
-      }}
-      onPointerUp={() => setDragging(null)}
-      onPointerLeave={() => setDragging(null)}
-      onClick={(e) => {
-        if (e.target === svgRef.current) {
-          onSelect(null)
-          onSelectEdge(null)
-          onBackgroundClick()
-        }
-      }}
-    >
+    <BoardFrame frame={board.frame} className={`flow-canvas tool-${tool}`} label="Flussdiagramm">
       <defs>
-        <pattern id="flowgrid" width="20" height="20" patternUnits="userSpaceOnUse">
-          <path d="M20 0H0V20" fill="none" stroke="var(--line)" strokeWidth="1" opacity=".5" />
-        </pattern>
-        <marker
-          id="arrowhead"
-          markerWidth="9"
-          markerHeight="7"
-          refX="8"
-          refY="3.5"
-          orient="auto"
-        >
+        <marker id="arrowhead" markerWidth="9" markerHeight="7" refX="8" refY="3.5" orient="auto">
           <polygon points="0 0, 9 3.5, 0 7" fill="var(--muted)" />
         </marker>
       </defs>
-      <rect width={VIEW_W} height={VIEW_H} fill="url(#flowgrid)" />
 
       {flow.edges.map((e) => {
         const a = nodeById(flow, e.from)
         const b = nodeById(flow, e.to)
         if (!a || !b) return null
-        const p1 = anchor(a, b.x, b.y)
-        const p2 = anchor(b, a.x, a.y)
+        const { p1, p2 } = endsOf(a, b)
+        const ends = { x1: p1.x, y1: p1.y, x2: p2.x, y2: p2.y }
         return (
-          <g key={e.id} className={e.id === selectedEdgeId ? 'edge sel' : 'edge'}>
+          <g
+            key={e.id}
+            className={e.id === selectedEdgeId ? 'edge sel' : 'edge'}
+            {...hover.hoverProps(e.id)}
+          >
             <line
               className="edge-hit"
-              x1={p1.x}
-              y1={p1.y}
-              x2={p2.x}
-              y2={p2.y}
-              onClick={(ev) => {
+              {...ends}
+              onPointerDown={(ev) => {
+                // A tap on a tablet has no hover — it shows the button instead.
                 ev.stopPropagation()
-                onSelectEdge(e.id)
-                onSelect(null)
+                hover.show(e.id)
               }}
+              onClick={() => onSelectEdge(e.id)}
             />
-            <line
-              className="edge-line"
-              x1={p1.x}
-              y1={p1.y}
-              x2={p2.x}
-              y2={p2.y}
-              markerEnd="url(#arrowhead)"
-            />
+            <line className="edge-line" {...ends} markerEnd="url(#arrowhead)" />
             {e.label && (
               <text
                 className="edge-label"
@@ -205,9 +182,27 @@ export function FlowCanvas({
         )
       })}
 
+      {board.wiring && board.wiringEnd && (() => {
+        const from = nodeById(flow, board.wiring.fromId)
+        if (!from) return null
+        const over = board.wiring.overId ? nodeById(flow, board.wiring.overId) : undefined
+        const p1 = anchor(from, board.wiringEnd.x, board.wiringEnd.y)
+        const p2 = over ? anchor(over, from.x, from.y) : board.wiringEnd
+        return (
+          <line
+            className="edge-line wire-draft"
+            x1={p1.x}
+            y1={p1.y}
+            x2={p2.x}
+            y2={p2.y}
+            markerEnd="url(#arrowhead)"
+          />
+        )
+      })()}
+
       {flow.nodes.map((n) => {
         const state = [
-          n.id === selectedId ? 'sel' : '',
+          board.stateOf(n.id),
           n.id === connectFromId ? 'linking' : '',
           faultyIds.has(n.id) ? 'faulty' : '',
         ]
@@ -217,25 +212,8 @@ export function FlowCanvas({
           <g
             key={n.id}
             className={`fnode fnode-${n.kind} ${state}`}
-            transform={`translate(${n.x} ${n.y})`}
-            tabIndex={0}
-            role="button"
-            aria-label={`${n.kind}: ${n.text}`}
-            onPointerDown={(e) => startDrag(e, n)}
-            onClick={(e) => {
-              e.stopPropagation()
-              if (moved) return
-              onSelect(n.id)
-              onSelectEdge(null)
-              onNodeClick(n.id)
-            }}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault()
-                onSelect(n.id)
-                onNodeClick(n.id)
-              }
-            }}
+            aria-label={`${FLOW_KINDS[n.kind].label}: ${n.text}`}
+            {...board.itemProps(n)}
           >
             {n.kind === 'decision' ? (
               <polygon
@@ -258,9 +236,29 @@ export function FlowCanvas({
                 ))
               })()}
             </text>
+            {/* Nothing leaves an end, so it offers nothing to pull. */}
+            {board.showsPorts(n.id) && FLOW_KINDS[n.kind].maxOut > 0 && (
+              <Ports at={portsOf(n)} onStart={(e) => board.startWiring(e, n.id)} />
+            )}
           </g>
         )
       })}
-    </svg>
+
+      {hoveredEdge && (() => {
+        const a = nodeById(flow, hoveredEdge.from)
+        const b = nodeById(flow, hoveredEdge.to)
+        if (!a || !b) return null
+        const { p1, p2 } = endsOf(a, b)
+        return (
+          <LineDelete
+            {...besideMiddle(p1, p2)}
+            label={`Pfeil ${a.text} → ${b.text} löschen`}
+            onEnter={() => hover.show(hoveredEdge.id)}
+            onLeave={hover.hide}
+            onDelete={() => onRemoveEdge(hoveredEdge.id)}
+          />
+        )
+      })()}
+    </BoardFrame>
   )
 }
