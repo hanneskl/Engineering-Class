@@ -309,7 +309,7 @@ everyday routine rather than anything computer-related.
 
 - **T9.1 — Die vier Symbole.** Start, Aktion, Entscheidung, Ende, and what may
   leave each: one arrow out of an action, exactly two out of a decision, none
-  out of an end, none *into* a start.
+  out of an end, none *into* a start. Start is a green circle, Ende a red one.
   ✅ Check: the editor refuses an illegal arrow and says why.
 - **T9.2 — Einen Ablauf zerlegen.** Morgens aufstehen — a straight sequence
   with no branching, to practise splitting a routine into single steps.

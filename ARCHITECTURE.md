@@ -241,7 +241,8 @@ against, not the only place progress lives.
 src/
   model/       plan.ts, devices.ts, validate.ts
   engine/      graph.ts, ping.ts, dns.ts, http.ts, dhcp.ts, world.ts
-  editor/      Canvas.tsx, Palette.tsx, Inspector.tsx
+  editor/      board.tsx (shared by M2 and M9), Canvas.tsx, FlowCanvas.tsx,
+               Palette.tsx, Inspector.tsx
   console/     Terminal.tsx, commands/
   lessons/     m1/…  m10/…     ← content: text, checks, hints
   progress/    store.ts, export.ts
@@ -286,7 +287,9 @@ deciding what a "module" actually is here. The answer turned out to be small:
 shell's.** M2 owns a `Plan`, M9 a `Flow`, M10 a `Sheet`. All three are drawn by
 their own editor, judged by their own rules, saved into the same progress file,
 and wrapped in the same `LessonShell` — badge, Erklären, numbered tasks, live
-checklist, hint ladder.
+checklist, hint ladder. M2's and M9's editors share one board
+(`editor/board.tsx`): selecting, moving, connecting, deleting, grid, scroll and
+zoom live there, so a change to the handling reaches both.
 
 So M10 kept `core/` (parser, evaluator, checker), `scenarios/` (the exam papers
 as data) and `ui/` (grid, ribbon, charts), and gave up its header, its scenario
